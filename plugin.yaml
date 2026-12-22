@@ -1,0 +1,36 @@
+name: ember-stt
+version: 1.0.0
+description: "One-step speech-to-text + dictation cleanup via OpenRouter Muse Ember 1.1 (Responses API). Zero pip dependencies; ~$0.011–$0.027/hr."
+author: Sean Behan (codebam)
+kind: backend
+requires_env:
+  - OPENROUTER_API_KEY
+config_schema:
+  model:
+    type: str
+    default: "meta/muse-ember-1.1"
+    description: "OpenRouter audio-capable model ID."
+  reasoning_effort:
+    type: str
+    default: "minimal"
+    description: "Ember reasoning effort (minimal|low|medium|high). 'none' is rejected by Meta."
+  temperature:
+    type: float
+    default: 0.2
+    description: "Sampling temperature."
+  timeout:
+    type: int
+    default: 120
+    description: "HTTP request timeout in seconds."
+  glossary:
+    type: str
+    default: ""
+    description: "Comma-separated jargon/identifier hints appended to the cleanup prompt."
+  system_prompt:
+    type: str
+    default: ""
+    description: "Optional full replacement for the built-in dictation-cleanup system prompt."
+  key_file:
+    type: str
+    default: ""
+    description: "Optional path to a secret file (e.g. /run/secrets/openrouter-api-key) read when OPENROUTER_API_KEY is unset."
