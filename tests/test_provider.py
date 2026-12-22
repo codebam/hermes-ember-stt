@@ -6,7 +6,6 @@ import importlib.util
 import io
 import json
 import sys
-import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -68,7 +67,7 @@ class EmberSttPluginTest(unittest.TestCase):
         with (
             mock.patch.object(_MOD.shutil, "which", return_value="/usr/bin/ffmpeg"),
             mock.patch.object(_MOD, "get_secret", return_value=None),
-            mock.patch.dict(_MOD.os.environ, {}, clear=True),
+            mock.patch.dict(_MOD.os.environ, {"OPENROUTER_API_KEY": "should-not-be-read"}, clear=True),
         ):
             self.assertFalse(provider.is_available())
             res = provider.transcribe("/tmp/missing.wav")
@@ -77,44 +76,41 @@ class EmberSttPluginTest(unittest.TestCase):
         self.assertEqual(res["provider"], "ember-stt")
         self.assertIn("OPENROUTER_API_KEY", res["error"])
 
-    def test_key_file_fallback_and_success(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            key_file = Path(tmp) / "key"
-            key_file.write_text("sk-or-test\n", encoding="utf-8")
-            ctx = _FakeCtx({"key_file": str(key_file), "glossary": "NixOS,PipeWire"})
-            provider = _MOD.EmberTranscriptionProvider(ctx)
+    def test_secret_scope_key_and_success(self):
+        ctx = _FakeCtx({"glossary": "NixOS,PipeWire"})
+        provider = _MOD.EmberTranscriptionProvider(ctx)
 
-            def fake_transcode(_inp, wav_path, _ff):
-                Path(wav_path).write_bytes(b"RIFFfake")
+        def fake_transcode(_inp, wav_path, _ff):
+            Path(wav_path).write_bytes(b"RIFFfake")
 
-            captured = {}
+        captured = {}
 
-            def fake_urlopen(req, timeout=0):
-                captured["auth"] = req.get_header("Authorization")
-                captured["payload"] = json.loads(req.data.decode("utf-8"))
-                captured["timeout"] = timeout
-                return _FakeHTTPResp(
-                    json.dumps(
-                        {
-                            "output": [
-                                {"type": "reasoning", "summary": []},
-                                {
-                                    "type": "message",
-                                    "content": [{"type": "output_text", "text": "  Hello NixOS!  "}],
-                                },
-                            ]
-                        }
-                    ).encode("utf-8")
-                )
+        def fake_urlopen(req, timeout=0):
+            captured["auth"] = req.get_header("Authorization")
+            captured["payload"] = json.loads(req.data.decode("utf-8"))
+            captured["timeout"] = timeout
+            return _FakeHTTPResp(
+                json.dumps(
+                    {
+                        "output": [
+                            {"type": "reasoning", "summary": []},
+                            {
+                                "type": "message",
+                                "content": [{"type": "output_text", "text": "  Hello NixOS!  "}],
+                            },
+                        ]
+                    }
+                ).encode("utf-8")
+            )
 
-            with (
-                mock.patch.object(_MOD.shutil, "which", return_value="/usr/bin/ffmpeg"),
-                mock.patch.object(_MOD, "get_secret", return_value=None),
-                mock.patch.object(_MOD, "_transcode_to_wav", side_effect=fake_transcode),
-                mock.patch.object(_MOD.urllib.request, "urlopen", side_effect=fake_urlopen),
-            ):
-                self.assertTrue(provider.is_available())
-                res = provider.transcribe("/tmp/in.ogg", prompt="OpenRouter")
+        with (
+            mock.patch.object(_MOD.shutil, "which", return_value="/usr/bin/ffmpeg"),
+            mock.patch.object(_MOD, "get_secret", return_value="sk-or-test"),
+            mock.patch.object(_MOD, "_transcode_to_wav", side_effect=fake_transcode),
+            mock.patch.object(_MOD.urllib.request, "urlopen", side_effect=fake_urlopen),
+        ):
+            self.assertTrue(provider.is_available())
+            res = provider.transcribe("/tmp/in.ogg", prompt="OpenRouter")
 
         self.assertEqual(res, {"success": True, "transcript": "Hello NixOS!", "provider": "ember-stt"})
         self.assertEqual(captured["auth"], "Bearer sk-or-test")

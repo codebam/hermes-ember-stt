@@ -14,7 +14,7 @@ Companion repo to the standalone CLI: **[github.com/codebam/ember-stt](https://g
   - OpenAI `whisper-1` baseline -> **$0.36 / hr** (raw transcript only — before any cleanup LLM pass)
 - **One round-trip cleanup** — strips filler words, resolves self-corrections, fixes punctuation, and snaps phonetic errors to your `glossary` and `stt.prompt` hints.
 - **Zero pip dependencies** — pure Python standard library (`urllib.request`, `base64`, `json`, `tempfile`) + `ffmpeg`.
-- **Multi-profile safe** — reads `OPENROUTER_API_KEY` via `agent.secret_scope.get_secret()` (never `os.environ`), honoring Hermes's per-profile secret isolation, with optional `key_file` fallback for sops-nix / agenix deployments.
+- **Multi-profile safe** — reads `OPENROUTER_API_KEY` exclusively via `agent.secret_scope.get_secret()` (never `os.environ` or credential files), honoring Hermes's per-profile secret isolation.
 - **First-class Hermes provider** — registers as `ember-stt` via `ctx.register_transcription_provider`, shows up in `hermes tools`, and supports automatic local Whisper fallback if OpenRouter is unreachable.
 
 ---
@@ -43,7 +43,7 @@ hermes plugins install github:codebam/hermes-ember-stt
 ### Requirements
 
 - `ffmpeg` on `PATH`
-- `OPENROUTER_API_KEY` set in Hermes's secret scope (or `key_file` configured below)
+- `OPENROUTER_API_KEY` configured in Hermes's secret scope (`~/.hermes/.env` or profile secrets)
 
 ---
 
@@ -67,8 +67,6 @@ plugins:
         temperature: 0.2
         timeout: 120
         glossary: "NixOS,Home Manager,PipeWire,OpenRouter"
-        # Optional: read key from a file when OPENROUTER_API_KEY is unset (e.g. sops-nix)
-        # key_file: /run/secrets/openrouter-api-key
 ```
 
 Hermes's `stt.prompt` (or a `pre_transcription` hook's `prompt`) is automatically merged with `glossary` as a vocabulary hint.
@@ -84,6 +82,14 @@ python3 -m unittest discover -s tests
 # Validate against Hermes admission checks
 hermes plugins validate .
 ```
+
+## Disclosure
+
+- **Network**: sends base64-encoded 16 kHz mono WAV audio, your prompt/glossary text, and `OPENROUTER_API_KEY` over HTTPS to `https://openrouter.ai/api/v1/responses`.
+- **Subprocess**: runs `ffmpeg` locally to transcode the input audio file to 16 kHz mono PCM WAV.
+- **Filesystem**: reads only the input audio path passed by Hermes and writes a temporary WAV inside `tempfile.TemporaryDirectory`, deleted immediately after encoding.
+- **Credentials**: read exclusively via `agent.secret_scope.get_secret("OPENROUTER_API_KEY")`.
+- **None of the following**: no tools, hooks, middleware, telemetry, self-updater, credential files, or background processes.
 
 ## Notes
 

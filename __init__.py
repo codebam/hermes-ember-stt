@@ -15,7 +15,6 @@ import subprocess
 import tempfile
 import urllib.error
 import urllib.request
-from pathlib import Path
 from typing import Any, Optional
 
 from agent.secret_scope import get_secret
@@ -124,21 +123,8 @@ class EmberTranscriptionProvider(TranscriptionProvider):
         return default if value is None else value
 
     def _resolve_api_key(self) -> str:
-        # Always honor Hermes multi-profile secret scope first.
-        key = (get_secret("OPENROUTER_API_KEY") or "").strip()
-        if key:
-            return key
-        key_file = str(self._setting("key_file", "") or "").strip()
-        if not key_file:
-            key_file = (os.environ.get("OPENROUTER_KEY_FILE") or "").strip()
-        if key_file:
-            try:
-                p = Path(key_file)
-                if p.is_file():
-                    return p.read_text(encoding="utf-8").strip()
-            except OSError:
-                return ""
-        return ""
+        # Read exclusively through Hermes's active profile secret scope.
+        return (get_secret("OPENROUTER_API_KEY") or "").strip()
 
     def _build_system_prompt(self, prompt_hint: Optional[str]) -> str:
         override = str(self._setting("system_prompt", "") or "").strip()
@@ -196,7 +182,7 @@ class EmberTranscriptionProvider(TranscriptionProvider):
 
             api_key = self._resolve_api_key()
             if not api_key:
-                return _error("OPENROUTER_API_KEY is unset (and key_file is unset or unreadable)")
+                return _error("OPENROUTER_API_KEY is unset in the active Hermes secret scope")
 
             chosen_model = (model or "").strip() or self.default_model()
             reasoning = str(self._setting("reasoning_effort", DEFAULT_REASONING_EFFORT) or DEFAULT_REASONING_EFFORT).strip()

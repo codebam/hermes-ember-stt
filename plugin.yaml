@@ -3,6 +3,7 @@ version: 1.0.0
 description: "One-step speech-to-text + dictation cleanup via OpenRouter Muse Ember 1.1 (Responses API). Zero pip dependencies; ~$0.011–$0.027/hr."
 author: Sean Behan (codebam)
 kind: backend
+requires_hermes: ">=0.21.5"
 requires_env:
   - OPENROUTER_API_KEY
 config_schema:
@@ -30,7 +31,3 @@ config_schema:
     type: str
     default: ""
     description: "Optional full replacement for the built-in dictation-cleanup system prompt."
-  key_file:
-    type: str
-    default: ""
-    description: "Optional path to a secret file (e.g. /run/secrets/openrouter-api-key) read when OPENROUTER_API_KEY is unset."
