@@ -13,9 +13,9 @@ Companion repo to the standalone CLI: **[github.com/codebam/ember-stt](https://g
   - Continuous 1-min+ voice notes -> **~$0.011–$0.012 / hr**
   - OpenAI `whisper-1` baseline -> **$0.36 / hr** (raw transcript only — before any cleanup LLM pass)
 - **One round-trip cleanup** — strips filler words, resolves self-corrections, fixes punctuation, and snaps phonetic errors to your `glossary` and `stt.prompt` hints.
-- **Zero pip dependencies** — pure Python standard library (`urllib.request`, `base64`, `json`, `tempfile`) + `ffmpeg`.
-- **Multi-profile safe** — reads `OPENROUTER_API_KEY` exclusively via `agent.secret_scope.get_secret()` (never `os.environ` or credential files), honoring Hermes's per-profile secret isolation.
-- **First-class Hermes provider** — registers as `ember-stt` via `ctx.register_transcription_provider`, shows up in `hermes tools`, and supports automatic local Whisper fallback if OpenRouter is unreachable.
+- **Zero pip dependencies** — pure Python standard library (`urllib.request`, `base64`, `json`, `tempfile`), Hermes's `hermes_cli.urllib_security.open_credentialed_url` helper, and `ffmpeg`.
+- **Multi-profile safe** — reads `OPENROUTER_API_KEY` exclusively via `agent.secret_scope.get_secret()` (never `os.environ` or credential files), honoring Hermes's per-profile secret isolation; the HTTP call uses Hermes's credentialed URL opener so a redirect to another origin never carries the `Authorization` header.
+- **First-class Hermes provider** — registers as `ember-stt` via `ctx.register_transcription_provider` and shows up in `hermes tools`.
 
 ---
 
@@ -42,6 +42,7 @@ hermes plugins install github:codebam/hermes-ember-stt
 
 ### Requirements
 
+- Hermes Agent `>=0.22.0` (for `hermes_cli.urllib_security.open_credentialed_url`)
 - `ffmpeg` on `PATH`
 - `OPENROUTER_API_KEY` configured in Hermes's secret scope (`~/.hermes/.env` or profile secrets)
 
@@ -80,13 +81,13 @@ Hermes's `stt.prompt` (or a `pre_transcription` hook's `prompt`) is automaticall
 python3 -m unittest discover -s tests
 
 # Validate against Hermes admission checks
-hermes plugins validate .
+hermes plugins validate --install-deps .
 ```
 
 ## Disclosure
 
-- **Network**: sends base64-encoded 16 kHz mono WAV audio, your prompt/glossary text, and `OPENROUTER_API_KEY` over HTTPS to `https://openrouter.ai/api/v1/responses`.
-- **Subprocess**: runs `ffmpeg` locally to transcode the input audio file to 16 kHz mono PCM WAV.
+- **Network**: sends base64-encoded 16 kHz mono WAV audio, your prompt/glossary text, and `OPENROUTER_API_KEY` over HTTPS to `https://openrouter.ai/api/v1/responses` through Hermes's `open_credentialed_url` opener (cross-origin redirects do not receive the `Authorization` header).
+- **Subprocess**: runs `ffmpeg` locally (bounded by a 120 s timeout and a minimal environment carrying `PATH`) to transcode the input audio file to 16 kHz mono PCM WAV.
 - **Filesystem**: reads only the input audio path passed by Hermes and writes a temporary WAV inside `tempfile.TemporaryDirectory`, deleted immediately after encoding.
 - **Credentials**: read exclusively via `agent.secret_scope.get_secret("OPENROUTER_API_KEY")`.
 - **None of the following**: no tools, hooks, middleware, telemetry, self-updater, credential files, or background processes.

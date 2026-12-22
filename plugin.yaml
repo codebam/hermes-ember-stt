@@ -1,9 +1,9 @@
 name: ember-stt
-version: 1.0.0
+version: 1.0.1
 description: "One-step speech-to-text + dictation cleanup via OpenRouter Muse Ember 1.1 (Responses API). Zero pip dependencies; ~$0.011–$0.027/hr."
 author: Sean Behan (codebam)
 kind: backend
-requires_hermes: ">=0.21.5"
+requires_hermes: ">=0.22.0"
 requires_env:
   - OPENROUTER_API_KEY
 config_schema:
