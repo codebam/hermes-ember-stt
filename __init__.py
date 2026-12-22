@@ -19,12 +19,18 @@ from typing import Any, Optional
 
 from agent.secret_scope import get_secret
 from agent.transcription_provider import TranscriptionProvider
+from hermes_cli.urllib_security import open_credentialed_url
 
 PROVIDER_NAME = "ember-stt"
 DEFAULT_MODEL = "meta/muse-ember-1.1"
 DEFAULT_REASONING_EFFORT = "minimal"
 DEFAULT_TEMPERATURE = 0.2
 DEFAULT_TIMEOUT = 120
+# A dictation transcode is local and short; bound it so a wedged ffmpeg cannot
+# hold the transcription call open forever.
+FFMPEG_TIMEOUT = 120
+# ffmpeg needs PATH to resolve any helpers; SYSTEMROOT keeps Windows builds working.
+_FFMPEG_ENV_ALLOWLIST = ("PATH", "SYSTEMROOT")
 OPENROUTER_RESPONSES_URL = "https://openrouter.ai/api/v1/responses"
 
 DEFAULT_SYSTEM_PROMPT = (
@@ -73,27 +79,33 @@ def _extract_responses_text(data: dict[str, Any]) -> str:
 
 
 def _transcode_to_wav(input_path: str, wav_path: str, ffmpeg_bin: str) -> None:
-    proc = subprocess.run(
-        [
-            ffmpeg_bin,
-            "-y",
-            "-v",
-            "error",
-            "-i",
-            input_path,
-            "-vn",
-            "-ac",
-            "1",
-            "-ar",
-            "16000",
-            "-c:a",
-            "pcm_s16le",
-            wav_path,
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    env = {key: os.environ[key] for key in _FFMPEG_ENV_ALLOWLIST if key in os.environ}
+    try:
+        proc = subprocess.run(
+            [
+                ffmpeg_bin,
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                input_path,
+                "-vn",
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "-c:a",
+                "pcm_s16le",
+                wav_path,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=FFMPEG_TIMEOUT,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"ffmpeg timed out after {FFMPEG_TIMEOUT}s") from exc
     if proc.returncode != 0:
         detail = (proc.stderr or "").strip() or f"exit {proc.returncode}"
         raise RuntimeError(f"ffmpeg failed: {detail}")
@@ -223,7 +235,9 @@ class EmberTranscriptionProvider(TranscriptionProvider):
                 method="POST",
             )
             try:
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                # Hermes's opener strips Authorization if a redirect leaves
+                # openrouter.ai's origin, instead of forwarding it like a plain opener.
+                with open_credentialed_url(req, timeout=timeout) as resp:
                     body = json.loads(resp.read().decode("utf-8"))
             except urllib.error.HTTPError as exc:
                 err_body = exc.read().decode("utf-8", errors="replace")[:500]
